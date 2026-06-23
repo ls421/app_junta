@@ -1,296 +1,338 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-    <meta http-equiv="Pragma" content="no-cache" />
-    <meta http-equiv="Expires" content="0" />
-    <title>Cookie check</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+import streamlit as st
+import google.generativeai as genai
+import json
+
+# ==========================================
+# CONFIGURACIÓN DE PÁGINA Y ESTILOS
+# ==========================================
+st.set_page_config(
+    page_title="Simulador de Junta Directiva Virtual - FNE Icesi",
+    page_icon="🏢",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+# Estilos CSS personalizados para una interfaz ejecutiva limpia
+st.markdown("""
     <style>
-      :root {
-        color-scheme: light dark;
-      }
-
-      body {
-        font-family: 'Inter', Helvetica, Arial, sans-serif;
-        background: light-dark(#F8F8F7, #191919);
-        color: light-dark(#1f1f1f, #e3e3e3);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        box-sizing: border-box;
-        min-height: 100vh;
-        margin: 0;
-        padding: 20px;
+    .main {
+        background-color: #f8f9fa;
+    }
+    .stButton>button {
+        background-color: #1e3a8a;
+        color: white;
+        border-radius: 6px;
+        border: none;
+        padding: 0.5rem 1rem;
+        font-weight: bold;
+    }
+    .stButton>button:hover {
+        background-color: #172554;
+        color: #f8f9fa;
+    }
+    .board-header {
+        background-color: #1e3a8a;
+        color: white;
+        padding: 1.5rem;
+        border-radius: 8px;
+        margin-bottom: 2rem;
         text-align: center;
-      }
-
-      .container {
-        background: light-dark(#FFFFFF, #1F1F1F);
-        padding: 32px;
-        border-radius: 16px;
-        border: 1px solid light-dark(#E2E3E4, #3E3E3E);
-        max-width: min(80%, 500px);
-        width: 100%;
-        color: light-dark(#2B2D31, #D4D4D4);
-      }
-
-      h1 {
-        font-size: 20px;
-        font-weight: 500;
-        margin-top: 1rem;
+    }
+    .chat-bubble-user {
+        background-color: #e2e8f0;
+        padding: 1rem;
+        border-radius: 12px 12px 0px 12px;
         margin-bottom: 1rem;
-        color: light-dark(#2B2D31, #D4D4D4);
-      }
-
-      p {
-        font-size: 14px;
-        color: light-dark(#2B2D31, #D4D4D4);
-        line-height: 21px;
-        margin: 0 0 1.5rem 0;
-      }
-
-      .icon {
+        color: #1e293b;
+    }
+    .chat-bubble-board {
+        background-color: #f1f5f9;
+        border-left: 5px solid #1e3a8a;
+        padding: 1rem;
+        border-radius: 0px 12px 12px 12px;
         margin-bottom: 1rem;
-        line-height: 0;
-      }
-
-      .button-container {
-        display: flex;
-        justify-content: flex-end;
-        gap: 10px;
-        margin-top: 2rem;
-      }
-
-      button {
-        background-color: light-dark(#fff, #323232);
-        color: light-dark(#2B2D31, #FCFCFC);
-        border: 1px solid light-dark(#E2E3E4, #3E3E3E);
-        border-radius: 12px;
-        padding: 8px 12px;
-        font-size: 14px;
-        line-height: 21px;
-        cursor: pointer;
-        transition: background-color 0.2s;
-        font-weight: 400;
-        font-family: 'Inter', Helvetica, Arial, sans-serif;
-        width: 100%;
-      }
-
-      button:hover {
-        background-color: light-dark(#EAEAEB, #424242);
-      }
-
-      .hidden {
-        display: none;
-      }
-
-      /* Loading Spinner Animation */
-      .spinner {
-        margin: 0 auto 1.5rem auto;
-        width: 40px;
-        height: 40px;
-        border: 4px solid light-dark(#f0f0f0, #262626);
-        border-top: 4px solid light-dark(#076eff, #87a9ff); /* Blue color */
-        border-radius: 50%;
-        animation: spin 1s linear infinite;
-      }
-
-      .logo {
-        border-radius: 10px;
-        display: block;
-        margin: 0 auto 2rem auto;
-      }
-
-      .logo.hidden {
-        display: none;
-      }
-
-      @keyframes spin {
-        0% {
-          transform: rotate(0deg);
-        }
-        100% {
-          transform: rotate(360deg);
-        }
-      }
+        color: #0f172a;
+    }
+    .status-card {
+        background-color: #ffffff;
+        border: 1px solid #e2e8f0;
+        padding: 1rem;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
     </style>
-  </head>
-  <body>
-    <div class="container">
-      <img
-        class="logo"
-        src="https://www.gstatic.com/images/branding/productlogos/ai_studio/v1/web-512dp/logo_ai_studio_color_1x_web_512dp.png"
-        alt="AI Studio Logo"
-        width="256"
-        height="256"
-      />
-      <div class="spinner"></div>
-      <div id="error-ui" class="hidden">
-        <div class="icon">
-          <svg
-            version="1.1"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            width="48px"
-            height="48px"
-            fill="#D73A49"
-          >
-            <path
-              d="M12,2C6.486,2,2,6.486,2,12s4.486,10,10,10s10-4.486,10-10S17.514,2,12,2z M13,17h-2v-2h2V17z M13,13h-2V7h2V13z"
-            />
-          </svg>
-        </div>
-        <div id="stepOne" class="text-container">
-          <h1>Action required to load your app</h1>
-          <p>
-            It looks like your browser is blocking a required security cookie, which is common on
-            older versions of iOS and Safari.
-          </p>
-          <div class="button-container">
-            <button id="authInSeparateWindowButton" onclick="redirectToReturnUrl(true)">Authenticate in new window</button>
-          </div>
-        </div>
-        <div id="stepTwo" class="text-container hidden">
-          <h1>Action required to load your app</h1>
-          <p>
-            It looks like your browser is blocking a required security cookie, which is common on
-            older versions of iOS and Safari.
-          </p>
-          <div class="button-container">
-            <button id="interactButton" onclick="redirectToReturnUrl(false)">Close and continue</button>
-          </div>
-        </div>
-        <div id="stepThree" class="text-container hidden">
-          <h1>Almost there!</h1>
-          <p>
-            Grant permission for the required security cookie below.
-          </p>
-          <div class="button-container">
-            <button id="grantPermissionButton" onclick="grantStorageAccess()">Grant permission</button>
-          </div>
-        </div>
-      </div>
-    </div>
-    <script>
-      const AUTH_FLOW_TEST_COOKIE_NAME = '__SECURE-aistudio_auth_flow_may_set_cookies';
-      const COOKIE_VALUE = 'true';
+""", unsafe_allow_html=True)
 
-      function getCookie(name) {
-        const cookies = document.cookie.split(';');
-        for (let i = 0; i < cookies.length; i++) {
-          let cookie = cookies[i].trim();
-          if (cookie.startsWith(name + '=')) {
-            return cookie.substring(name.length + 1);
-          }
-        }
-        return null;
-      }
+# ==========================================
+# GESTIÓN DE CREDENCIALES DE API
+# ==========================================
+api_key = ""
+if "GEMINI_API_KEY" in st.secrets:
+    api_key = st.secrets["GEMINI_API_KEY"]
+else:
+    # Sidebar fallback si no está configurada la clave en Streamlit Secrets
+    st.sidebar.warning("⚠️ No se detectó la clave GEMINI_API_KEY en Streamlit Secrets.")
+    api_key = st.sidebar.text_input("Ingresa tu Gemini API Key manualmente:", type="password")
 
-      function setAuthFlowTestCookie() {
-        // Set the cookie's TTL to 1 minute. This is a short lived cookie because it is only used
-        // when the user does not have an auth token or their auth token needs to be reset.
-        // Making this cookie too long-lived allows the user to get into a state where they can't
-        // mint a new auth token.
-        document.cookie = `${AUTH_FLOW_TEST_COOKIE_NAME}=${COOKIE_VALUE}; Path=/; Secure; SameSite=None; Domain=${window.location.hostname}; Partitioned; Max-Age=60;`;
-      }
+# Inicializar cliente de Google AI si la clave está disponible
+if api_key:
+    genai.configure(api_key=api_key)
+else:
+    st.info("👋 Por favor, configura tu API Key en el panel lateral de Streamlit o mediante Secrets para comenzar.")
 
-      /**
-       * Returns true if the test cookie is set, false otherwise.
-       */
-      function authFlowTestCookieIsSet() {
-        return getCookie(AUTH_FLOW_TEST_COOKIE_NAME) === COOKIE_VALUE;
-      }
+# ==========================================
+# INICIALIZACIÓN DEL ESTADO DE SESIÓN (SESSION STATE)
+# ==========================================
+if "step" not in st.session_state:
+    st.session_state.step = "setup"  # setup | simulation | deliberation
+if "chat_history" not in st.session_state:
+    st.session_state.chat_history = []
+if "round_count" not in st.session_state:
+    st.session_state.round_count = 0  # Max 3 rondas antes de la deliberación
+if "proposal" not in st.session_state:
+    st.session_state.proposal = ""
+if "nivel" not in st.session_state:
+    st.session_state.nivel = "Intermedio"
+if "empresa" not in st.session_state:
+    st.session_state.empresa = "NEXORA S.A.S."
 
-      /**
-       * Redirects to the return url. If autoClose is true, then the return url will be opened in a
-       * new window, and it will be closed automatically when the page loads.
-       * Options:
-       *   storageAccessGranted: if true, appends __storage_access_granted=1 to
-       *   the return url so the Lua auth script can set the test cookie
-       *   server-side (needed for Safari/iOS where document.cookie is blocked).
-       */
-      async function redirectToReturnUrl(autoClose, storageAccessGranted = false) {
-        const initialReturnUrlStr = new URLSearchParams(window.location.search).get('return_url');
-        const returnUrl = initialReturnUrlStr ? new URL(initialReturnUrlStr) : null;
+# ==========================================
+# PASO 1: PANTALLA DE CONFIGURACIÓN (SETUP)
+# ==========================================
+if st.session_state.step == "setup":
+    st.markdown('<div class="board-header"><h1>🏢 Simulador de Junta Directiva Virtual</h1><p>Facultad de Negocios y Economía — Universidad Icesi</p></div>', unsafe_allow_html=True)
+    
+    col1, col2 = st.columns([1, 2])
+    
+    with col1:
+        st.subheader("⚙️ Parámetros del Simulador")
+        st.session_state.nivel = st.selectbox(
+            "Nivel de Exigencia Académica",
+            ["Básico (Primeros Semestres)", "Intermedio (Análisis Riguroso)", "Avanzado (Exigencia Ejecutiva)"]
+        )
+        
+        st.session_state.empresa = st.text_input("Empresa de Estudio", value="NEXORA S.A.S.")
+        sector = st.selectbox("Sector de la Empresa", ["Salud Digital (HealthTech)", "Bienes de Consumo", "Sostenibilidad y Agro", "Finanzas y Fintech"])
+        
+        st.info("""
+        **Reglas del juego de rol:**
+        1. Presentarás tu informe/propuesta.
+        2. La junta iniciará con tres preguntas de encuadre obligatorias.
+        3. Se desarrollará un debate interactivo de exactamente **3 rondas** de preguntas y respuestas.
+        4. Al finalizar, la junta deliberará y emitirá un veredicto definitivo.
+        """)
+        
+    with col2:
+        st.subheader("📝 Presenta tu Propuesta")
+        proposal_input = st.text_area(
+            "Pega aquí el informe o resumen de propuesta de tu equipo:",
+            height=300,
+            placeholder="Ejemplo:\n1. Problema: Demora en citas médicas...\n2. Solución: App de telemedicina...\n3. Monetización: Suscripción mensual..."
+        )
+        
+        if st.button("Iniciar Presentación ante la Junta"):
+            if not api_key:
+                st.error("❌ No puedes iniciar sin configurar una Gemini API Key válida.")
+            elif not proposal_input.strip():
+                st.error("❌ Por favor, escribe o pega una propuesta antes de continuar.")
+            else:
+                st.session_state.proposal = proposal_input
+                st.session_state.step = "simulation"
+                st.session_state.chat_history = []
+                st.session_state.round_count = 0
+                
+                # Generar el prompt de sistema basado en las selecciones
+                system_prompt = f"""
+                Eres una Junta Directiva Virtual de la empresa {st.session_state.empresa} (Sector: {sector}).
+                El nivel académico de los estudiantes es: {st.session_state.nivel}.
+                Tu junta directiva está compuesta por tres perfiles clave con lógicas de cuestionamiento diferentes:
+                1. ANDRÉS SALAZAR (CEO): Visión estratégica, escalabilidad y largo plazo.
+                2. CLAUDIA RESTREPO (CFO): Números, ROI, punto de equilibrio y presupuesto.
+                3. SOFÍA MÉNDEZ (CMO): Segmentación, canales y propuesta de valor hacia el cliente.
 
-        // Prevent potentially malicious URLs from being used
-        if (returnUrl.protocol.toLowerCase() === 'javascript:') {
-          console.error('Potentially malicious return URL blocked');
-          return;
-        }
+                Misión: Evaluar rigurosamente la propuesta que te presentará el estudiante. No eres tutor, eres un evaluador exigente.
+                
+                Reglas obligatorias de flujo:
+                - En tu PRIMER mensaje (al recibir la propuesta), saluda de forma corporativa y presenta de inmediato las siguientes TRES preguntas de encuadre en una lista estructurada:
+                  a) Presenten la propuesta en 60 segundos: problema, solución y a quién va dirigida.
+                  b) ¿Cuál es el supuesto más crítico de su modelo y qué pasa si falla?
+                  c) ¿Han validado esta idea con alguien fuera de su equipo?
+                  
+                - Durante los siguientes turnos, los directivos intervienen de forma alternada, haciendo un máximo de 2 preguntas precisas.
+                - Comienza cada intervención de los directivos con su nombre en mayúsculas (ej: ANDRÉS SALAZAR (CEO):)
+                - NO des la deliberación ni la nota final hasta que el sistema explícitamente te lo solicite o se cumplan las rondas del debate.
+                """
+                
+                st.session_state.system_prompt = system_prompt
+                
+                # Llamar al modelo para la apertura
+                try:
+                    model = genai.GenerativeModel(
+                        model_name="gemini-1.5-flash",
+                        system_instruction=system_prompt
+                    )
+                    
+                    # Generamos el mensaje inicial mandando la propuesta
+                    response = model.generate_content(
+                        f"A continuación, presento nuestra propuesta formal de negocio para su evaluación:\n\n{proposal_input}"
+                    )
+                    
+                    # Guardamos en el historial del chat
+                    st.session_state.chat_history.append({"role": "assistant", "content": response.text})
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Error al conectar con la API de Gemini: {str(e)}")
 
-        if (storageAccessGranted) {
-          returnUrl.searchParams.set('__storage_access_granted', '1');
-        }
+# ==========================================
+# PASO 2: SIMULACIÓN INTERACTIVA (SIMULATION)
+# ==========================================
+elif st.session_state.step == "simulation":
+    st.markdown('<div class="board-header"><h1>🏢 Sesión de Junta Directiva en Progreso</h1><p>Responde a los cuestionamientos de los directivos</p></div>', unsafe_allow_html=True)
+    
+    # Layout de dos columnas para visualización de estado y el chat
+    col_sidebar, col_chat = st.columns([1, 3])
+    
+    with col_sidebar:
+        st.markdown("### 📊 Estado de la Sesión")
+        st.markdown(f"**Empresa:** {st.session_state.empresa}")
+        st.markdown(f"**Nivel de Exigencia:** {st.session_state.nivel}")
+        
+        # Barra de progreso del debate
+        progreso = min(st.session_state.round_count / 3, 1.0)
+        st.progress(progreso)
+        st.markdown(f"**Rondas completadas:** {st.session_state.round_count} de 3")
+        
+        with st.expander("🔍 Ver propuesta entregada"):
+            st.write(st.session_state.proposal)
+            
+        if st.button("❌ Terminar y Deliberar ya"):
+            st.session_state.step = "deliberation"
+            st.rerun()
 
-        if (autoClose) {
-          returnUrl.searchParams.set('__auto_close', '1');
-          const url = new URL(window.location.href);
-          url.searchParams.set('return_url', returnUrl.toString());
-          // Land on the cookie check page first, so the user can interact with it before proceeding
-          // to the return url where cookies can be set.
-          window.open(url.toString(), '_blank');
-          const hasAccess = await document.hasStorageAccess();
-          document.querySelector('#stepOne').classList.add('hidden');
-          if (!hasAccess) {
-            document.querySelector('#stepThree').classList.remove('hidden');
-          } else {
-            window.location.reload();
-          }
-        } else {
-          window.location.href = returnUrl.toString();
-        }
-      }
+    with col_chat:
+        # Mostrar el historial de chat acumulado
+        for msg in st.session_state.chat_history:
+            if msg["role"] == "assistant":
+                st.markdown(f'<div class="chat-bubble-board"><b>💼 Junta Directiva:</b><br>{msg["content"]}</div>', unsafe_allow_html=True)
+            else:
+                st.markdown(f'<div class="chat-bubble-user"><b>🎓 Estudiantes (Tú):</b><br>{msg["content"]}</div>', unsafe_allow_html=True)
+        
+        # Si no hemos alcanzado el límite de 3 rondas, mostramos el cuadro de texto para responder
+        if st.session_state.round_count < 3:
+            with st.form(key="chat_form", clear_on_submit=True):
+                user_response = st.text_area("Escribe tu respuesta a la junta directiva:", height=120, placeholder="Argumenta tu respuesta con datos, lógica empresarial y claridad...")
+                submit_button = st.form_submit_with_click(label="Enviar Respuesta a la Junta")
+                
+                if submit_button and user_response.strip():
+                    # Agregar respuesta del usuario a historial
+                    st.session_state.chat_history.append({"role": "user", "content": user_response})
+                    st.session_state.round_count += 1
+                    
+                    # Llamada a la API de Gemini para la respuesta de la junta
+                    try:
+                        # Re-construir historial para pasar al modelo y mantener memoria
+                        messages_api = []
+                        for m in st.session_state.chat_history:
+                            role_name = "model" if m["role"] == "assistant" else "user"
+                            messages_api.append({"role": role_name, "parts": [m["content"]]})
+                        
+                        model = genai.GenerativeModel(
+                            model_name="gemini-1.5-flash",
+                            system_instruction=st.session_state.system_prompt
+                        )
+                        
+                        # Si es la última ronda, pedirle directamente que transicione a la Deliberación
+                        if st.session_state.round_count >= 3:
+                            prompt_final = "Esta es nuestra última respuesta. Por favor, realiza la DELIBERACIÓN FINAL siguiendo la estructura estricta: FORTALEZAS IDENTIFICADAS, PUNTOS CIEGOS DETECTADOS, TRES RECOMENDACIONES ESPECÍFICAS, DECISIÓN PROVISIONAL (Aprobada, Condicionada o No Procede)."
+                            messages_api.append({"role": "user", "parts": [prompt_final]})
+                        
+                        response = model.generate_content(messages_api)
+                        
+                        st.session_state.chat_history.append({"role": "assistant", "content": response.text})
+                        
+                        # Si llegamos a la ronda límite, cambiamos el paso automáticamente
+                        if st.session_state.round_count >= 3:
+                            st.session_state.step = "deliberation"
+                        
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Error al enviar respuesta: {str(e)}")
+        else:
+            st.success("🎉 Rondas completadas. Procesando deliberación de la Junta...")
+            if st.button("Ver Dictamen Final"):
+                st.session_state.step = "deliberation"
+                st.rerun()
 
-      /**
-       * Grants the browser permission to set cookies. If successful, then it redirects to the
-       * return url.
-       */
-      async function grantStorageAccess() {
-        try {
-          await document.requestStorageAccess();
-          // Recent Safari/iOS versions block document.cookie entirely in
-          // cross-site iframes, even after requestStorageAccess(). Only
-          // server-side Set-Cookie headers work. Signal to the Lua auth script
-          // via query param so it can set the test cookie server-side.
-          redirectToReturnUrl(false, /* storageAccessGranted= */ true);
-        } catch (err) {
-          console.log('error after button click: ', err);
-        }
-      }
-
-      /**
-       * Verifies that the browser can set cookies. If it can, then it redirects to the return url.
-       * If it can't, then it shows the error UI.
-       */
-      function verifyCanSetCookies() {
-        setAuthFlowTestCookie();
-        if (authFlowTestCookieIsSet()) {
-          // Check if we are on the auto-close flow, and if so show the interact button.
-          const returnUrl = new URLSearchParams(window.location.search).get('return_url');
-          const autoClose = new URL(returnUrl).searchParams.has('__auto_close');
-          if (autoClose) {
-            document.querySelector('#stepOne').classList.add('hidden');
-            document.querySelector('#stepTwo').classList.remove('hidden');
-          } else {
-            redirectToReturnUrl(false);
-            return;
-          }
-        }
-        // The cookie could not be set, so initiate the recovery flow.
-        document.querySelector('.logo').classList.add('hidden');
-        document.querySelector('.spinner').classList.add('hidden');
-        document.querySelector('#error-ui').classList.remove('hidden');
-      }
-
-      // Start the cookie verification process.
-      verifyCanSetCookies();
-    </script>
-  </body>
-</html>
+# ==========================================
+# PASO 3: DELIBERACIÓN FINAL (DELIBERATION)
+# ==========================================
+elif st.session_state.step == "deliberation":
+    st.markdown('<div class="board-header" style="background-color: #064e3b;"><h1>📊 Dictamen y Deliberación Final</h1><p>Resultados oficiales de la sustentación corporativa</p></div>', unsafe_allow_html=True)
+    
+    # Si por alguna razón el chat finalizó sin el mensaje de deliberación, lo forzamos
+    last_msg = st.session_state.chat_history[-1] if st.session_state.chat_history else {}
+    deliberation_text = ""
+    
+    if last_msg and last_msg["role"] == "assistant" and "DELIBERACIÓN" in last_msg["content"].upper():
+        deliberation_text = last_msg["content"]
+    else:
+        # Solicitar deliberación final explícita por si acaso
+        with st.spinner("La junta está analizando su desempeño..."):
+            try:
+                messages_api = []
+                for m in st.session_state.chat_history:
+                    role_name = "model" if m["role"] == "assistant" else "user"
+                    messages_api.append({"role": role_name, "parts": [m["content"]]})
+                
+                messages_api.append({
+                    "role": "user", 
+                    "parts": ["Por favor, genera ahora la DELIBERACIÓN FINAL estructurada obligatoria: FORTALEZAS IDENTIFICADAS, PUNTOS CIEGOS DETECTADOS, TRES RECOMENDACIONES ESPECÍFICAS y DECISIÓN PROVISIONAL [A, B o C]."]
+                })
+                
+                model = genai.GenerativeModel(
+                    model_name="gemini-1.5-flash",
+                    system_instruction=st.session_state.system_prompt
+                )
+                response = model.generate_content(messages_api)
+                deliberation_text = response.text
+                st.session_state.chat_history.append({"role": "assistant", "content": deliberation_text})
+            except Exception as e:
+                st.error(f"Error al generar deliberación: {str(e)}")
+    
+    # Mostrar la Deliberación de forma destacada
+    st.markdown("### 📋 Evaluación Oficial de la Junta Directiva")
+    st.markdown(f'<div class="chat-bubble-board" style="border-left-color: #059669; font-size: 1.1rem; line-height: 1.6;">{deliberation_text}</div>', unsafe_allow_html=True)
+    
+    # Botón para descargar el reporte de la clase
+    st.markdown("---")
+    st.subheader("📥 Reporte de Sustentación para el Profesor")
+    st.write("Descarga este reporte y súbelo a la plataforma de aprendizaje institucional de tu universidad como evidencia de tu sustentación.")
+    
+    # Estructurar todo el historial en un texto plano limpio para la descarga
+    report_data = f"REPORTE DE SUSTENTACIÓN - JUNTA DIRECTIVA VIRTUAL\n"
+    report_data += f"Empresa Evaluada: {st.session_state.empresa}\n"
+    report_data += f"Nivel de Exigencia: {st.session_state.nivel}\n"
+    report_data += f"==================================================\n\n"
+    report_data += f"PROPUESTA PRESENTADA:\n{st.session_state.proposal}\n\n"
+    report_data += f"==================================================\n"
+    report_data += f"HISTORIAL DE DEBATE Y DELIBERACIÓN:\n\n"
+    
+    for i, msg in enumerate(st.session_state.chat_history):
+        autor = "JUNTA DIRECTIVA" if msg["role"] == "assistant" else "ESTUDIANTES"
+        report_data += f"[{autor}]:\n{msg['content']}\n"
+        report_data += f"--------------------------------------------------\n"
+        
+    st.download_button(
+        label="Descargar Reporte en TXT",
+        data=report_data,
+        file_name=f"Reporte_Junta_{st.session_state.empresa.replace(' ', '_')}.txt",
+        mime="text/plain"
+    )
+    
+    # Botón para reiniciar el simulador
+    if st.button("🔄 Reiniciar Simulador (Nueva Propuesta)"):
+        st.session_state.step = "setup"
+        st.session_state.chat_history = []
+        st.session_state.round_count = 0
+        st.session_state.proposal = ""
+        st.rerun()
